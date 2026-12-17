@@ -168,9 +168,9 @@ jobs-radar/
 - **Learn:** SMTP email, secrets for login, state tracking, at-least-once delivery
 
 ### Milestone 6 — Automation
-- [ ] GitHub Actions workflow runs daily (cron)
-- [ ] Secrets in GitHub Secrets
-- [ ] Persist the SQLite DB between runs (commit DB artifact or move to free Postgres)
+- [x] GitHub Actions workflow runs daily (cron)
+- [x] Secrets in GitHub Secrets
+- [x] Persist the SQLite DB between runs (gzipped DB on a force-pushed `data` branch, 3-day Bronze retention)
 - **Learn:** CI/CD, cron, stateful pipelines in stateless runners
 
 ### Milestone 7 — Polish
@@ -224,5 +224,5 @@ python main.py
 - [x] Milestone 3 — Orchestration v1
 - [x] Milestone 4 — AI Enrichment
 - [x] Milestone 5 — Delivery
-- [ ] Milestone 6 — Automation
+- [x] Milestone 6 — Automation
 - [ ] Milestone 7 — Polish
