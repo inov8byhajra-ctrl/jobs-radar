@@ -1,10 +1,23 @@
-"""Run the pipeline: fetch every source into Bronze, then build Silver."""
+"""Run the pipeline: fetch every source into Bronze, then build Silver.
+
+One failing source is logged and skipped; the others still run.
+Exit code 1 only when every source failed, so a scheduler can flag the run.
+"""
+
+import logging
+import sys
+import time
+from pathlib import Path
 
 from db.database import get_connection, init_db, save_bronze_jobs
 from ingest.arbeitnow import fetch_arbeitnow_jobs
 from ingest.remoteok import fetch_remoteok_jobs
 from ingest.remotive import fetch_remotive_jobs
 from transform.load_silver import load_silver
+
+logger = logging.getLogger("pipeline")
+
+LOG_FILE = Path(__file__).resolve().parent / "logs" / "pipeline.log"
 
 # source name -> function that fetches its raw jobs
 SOURCES = {
@@ -14,21 +27,76 @@ SOURCES = {
 }
 
 
-def run_bronze(conn) -> None:
+def setup_logging() -> None:
+    """Send log lines to the terminal and to logs/pipeline.log."""
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        handlers=[
+            logging.StreamHandler(),
+            logging.FileHandler(LOG_FILE, encoding="utf-8"),
+        ],
+    )
+
+
+def run_bronze(conn) -> dict[str, dict]:
+    """Fetch each source on its own, so one failure cannot stop the others."""
+    report = {}
     for source_name, fetch_jobs in SOURCES.items():
-        jobs = fetch_jobs()
+        try:
+            jobs = fetch_jobs()
+        except Exception:
+            # Broad on purpose: this is the boundary of one source. Any error
+            # here (network, bad JSON, changed API) must not kill the run.
+            logger.exception("%s: fetch failed, skipping this source", source_name)
+            report[source_name] = {"status": "FAILED", "fetched": 0}
+            continue
+
         saved = save_bronze_jobs(conn, source_name, jobs)
-        print(f"[bronze] {source_name}: saved {saved} raw jobs")
+        logger.info("%s: saved %d raw jobs to bronze", source_name, saved)
+        report[source_name] = {"status": "ok", "fetched": saved}
+    return report
 
 
-def main() -> None:
+def log_summary(bronze_report: dict, silver_stats: dict) -> None:
+    logger.info("%-10s %-7s %8s %5s %5s %9s %9s",
+                "source", "status", "fetched", "new", "dup", "filtered", "rejected")
+    for source_name, bronze in bronze_report.items():
+        silver = silver_stats.get(source_name, {})
+        logger.info("%-10s %-7s %8d %5d %5d %9d %9d",
+                    source_name, bronze["status"], bronze["fetched"],
+                    silver.get("new", 0), silver.get("duplicate", 0),
+                    silver.get("filtered_out", 0), silver.get("rejected", 0))
+
+
+def main() -> int:
+    setup_logging()
+    started = time.perf_counter()
+    logger.info("run started")
+
     conn = get_connection()
-    init_db(conn)
-    run_bronze(conn)
-    stats = load_silver(conn)
-    print(f"[silver] {dict(stats)}")
-    conn.close()
+    try:
+        init_db(conn)
+        bronze_report = run_bronze(conn)
+        silver_stats = load_silver(conn)
+    finally:
+        conn.close()
+
+    log_summary(bronze_report, silver_stats)
+    seconds = time.perf_counter() - started
+
+    failed = [name for name, r in bronze_report.items() if r["status"] == "FAILED"]
+    if len(failed) == len(SOURCES):
+        logger.error("run finished in %.1fs: ALL sources failed", seconds)
+        return 1
+    if failed:
+        logger.warning("run finished in %.1fs with failed sources: %s", seconds, failed)
+    else:
+        logger.info("run finished in %.1fs, all sources ok", seconds)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

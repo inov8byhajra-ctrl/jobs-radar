@@ -5,8 +5,9 @@ Idempotent: INSERT OR IGNORE on dedup_key means re-running never adds duplicates
 """
 
 import json
+import logging
 import sqlite3
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
@@ -15,6 +16,8 @@ from transform.dedupe import make_dedup_key
 from transform.filters import should_keep
 from transform.normalize import normalize
 from transform.quality import find_problems
+
+logger = logging.getLogger(__name__)
 
 WATERMARK_KEY = "silver_last_bronze_id"
 
@@ -41,9 +44,12 @@ def _set_watermark(conn: sqlite3.Connection, bronze_id: int) -> None:
     )
 
 
-def load_silver(conn: sqlite3.Connection) -> Counter:
-    """Process new Bronze rows. Returns counts like {'new': 12, 'duplicate': 3, ...}."""
-    stats = Counter()
+def load_silver(conn: sqlite3.Connection) -> dict[str, Counter]:
+    """Process new Bronze rows.
+
+    Returns counts per source, e.g. {'remoteok': Counter({'new': 3, 'duplicate': 1})}.
+    """
+    stats = defaultdict(Counter)
     last_id = _get_watermark(conn)
     rows = conn.execute(
         "SELECT id, source, raw_json FROM bronze_jobs WHERE id > ? ORDER BY id",
@@ -51,29 +57,31 @@ def load_silver(conn: sqlite3.Connection) -> Counter:
     ).fetchall()
 
     if not rows:
-        return stats
+        return dict(stats)
 
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     with conn:  # one transaction: Silver rows and the watermark move together
         for bronze_id, source, raw_json in rows:
-            stats["read"] += 1
+            counts = stats[source]
+            counts["read"] += 1
 
             try:
                 job = normalize(source, json.loads(raw_json))
             except (KeyError, ValidationError) as error:
-                stats["failed_normalize"] += 1
-                print(f"[silver] bronze id {bronze_id}: cannot normalize ({error!r:.80})")
+                counts["rejected"] += 1
+                logger.warning("bronze id %d (%s): cannot normalize: %r",
+                               bronze_id, source, error)
                 continue
 
             problems = find_problems(job)
             if problems:
-                stats["failed_quality"] += 1
-                print(f"[silver] {job.job_id}: rejected, {problems}")
+                counts["rejected"] += 1
+                logger.warning("%s: rejected by quality checks: %s", job.job_id, problems)
                 continue
 
             if not should_keep(job):
-                stats["filtered_out"] += 1
+                counts["filtered_out"] += 1
                 continue
 
             cursor = conn.execute(
@@ -95,8 +103,8 @@ def load_silver(conn: sqlite3.Connection) -> Counter:
                 ),
             )
             # rowcount is 1 if the row went in, 0 if OR IGNORE skipped it.
-            stats["new" if cursor.rowcount == 1 else "duplicate"] += 1
+            counts["new" if cursor.rowcount == 1 else "duplicate"] += 1
 
         _set_watermark(conn, rows[-1][0])
 
-    return stats
+    return dict(stats)

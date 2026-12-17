@@ -11,21 +11,19 @@ HEADERS = {"User-Agent": "jobs-radar/0.1 (learning project)"}
 
 
 def fetch_remotive_jobs(search: str = "data") -> list[dict]:
-    """Return the raw job dicts from Remotive, or an empty list if the call fails."""
-    try:
-        response = requests.get(
-            REMOTIVE_URL,
-            params={"search": search},
-            headers=HEADERS,
-            timeout=TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()  # 4xx / 5xx status -> raises HTTPError
-    except requests.RequestException as error:
-        print(f"[remotive] request failed: {error}")
-        return []
+    """Return the raw job dicts from Remotive.
 
-    data = response.json()
-    return data.get("jobs", [])
+    Raises requests.RequestException if the call fails; the caller (main.py)
+    decides what to do about it.
+    """
+    response = requests.get(
+        REMOTIVE_URL,
+        params={"search": search},
+        headers=HEADERS,
+        timeout=TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()  # 4xx / 5xx status -> raises HTTPError
+    return response.json().get("jobs", [])
 
 
 if __name__ == "__main__":

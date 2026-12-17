@@ -150,9 +150,9 @@ jobs-radar/
 - **Learn:** schema normalization, deduplication, idempotency, incremental loads, data quality
 
 ### Milestone 3 — Orchestration v1
-- [ ] `main.py` runs ingest → transform in order
-- [ ] Logging: fetched / new / duplicates / failed per source
-- [ ] One failing source must not break the whole run
+- [x] `main.py` runs ingest → transform in order
+- [x] Logging: fetched / new / duplicates / failed per source
+- [x] One failing source must not break the whole run
 - **Learn:** pipeline orchestration, logging, fault tolerance
 
 ### Milestone 4 — AI Enrichment (Gold)
@@ -218,7 +218,7 @@ python main.py
 - [x] Milestone 0 — Setup
 - [x] Milestone 1 — Ingestion
 - [x] Milestone 2 — Transform
-- [ ] Milestone 3 — Orchestration v1
+- [x] Milestone 3 — Orchestration v1
 - [ ] Milestone 4 — AI Enrichment
 - [ ] Milestone 5 — Delivery
 - [ ] Milestone 6 — Automation

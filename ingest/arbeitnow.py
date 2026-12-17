@@ -3,9 +3,12 @@
 Source: https://www.arbeitnow.com (credit the source and link back to each job).
 """
 
+import logging
 import time
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"
 TIMEOUT_SECONDS = 30
@@ -14,29 +17,37 @@ MAX_PAGES = 3              # safety limit: never loop forever
 SECONDS_BETWEEN_PAGES = 1  # be polite to the free API
 
 
+def _fetch_page(page: int) -> dict:
+    response = requests.get(
+        ARBEITNOW_URL,
+        params={"page": page},
+        headers=HEADERS,
+        timeout=TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 def fetch_arbeitnow_jobs() -> list[dict]:
     """Return raw job dicts from the first few pages of Arbeitnow.
 
-    If a page fails, keep the jobs already fetched from earlier pages.
+    Page 1 failing raises (nothing to return). A later page failing is logged,
+    and the jobs from earlier pages are still returned (partial success).
     """
     all_jobs = []
 
     for page in range(1, MAX_PAGES + 1):
         try:
-            response = requests.get(
-                ARBEITNOW_URL,
-                params={"page": page},
-                headers=HEADERS,
-                timeout=TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
+            data = _fetch_page(page)
         except requests.RequestException as error:
-            print(f"[arbeitnow] page {page} failed: {error}")
+            if page == 1:
+                raise
+            logger.warning("page %d failed, keeping %d jobs from earlier pages: %s",
+                           page, len(all_jobs), error)
             break
 
-        data = response.json()
         jobs_on_page = data.get("data", [])
-        print(f"[arbeitnow] page {page}: {len(jobs_on_page)} jobs")
+        logger.info("page %d: %d jobs", page, len(jobs_on_page))
         all_jobs.extend(jobs_on_page)
 
         has_next_page = data.get("links", {}).get("next")
@@ -49,6 +60,7 @@ def fetch_arbeitnow_jobs() -> list[dict]:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     jobs = fetch_arbeitnow_jobs()
     remote_jobs = [job for job in jobs if job.get("remote") is True]
     print(f"[arbeitnow] fetched {len(jobs)} jobs, {len(remote_jobs)} are remote")

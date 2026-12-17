@@ -13,6 +13,9 @@ __pycache__/
 *.db
 *.sqlite3
 
+# Run logs (written by main.py)
+logs/
+
 # Editor / OS junk
 .vscode/
 .idea/
