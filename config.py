@@ -21,6 +21,11 @@ DATA_KEYWORDS = [
 # (A little slack covers time-zone differences between sources.)
 MAX_FUTURE_DAYS = 1
 
+# Raw Bronze rows are deleted after this many days (only once Silver has
+# processed them). Raw JSON is ~7 MB per run, and the database travels between
+# GitHub Actions runs, so it must stay small.
+BRONZE_RETENTION_DAYS = 3
+
 # ---- Gold / LLM settings ----
 
 # My skills, lower case. Edit this list as you learn new things.

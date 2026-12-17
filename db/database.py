@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +32,29 @@ def save_bronze_jobs(conn: sqlite3.Connection, source: str, jobs: list[dict]) ->
             rows,
         )
     return len(rows)
+
+
+def prune_bronze(conn: sqlite3.Connection, keep_days: int) -> int:
+    """Delete old Bronze rows that Silver already processed. Returns rows deleted.
+
+    Rows newer than the Silver watermark are never deleted, even if old,
+    because they have not been turned into Silver yet.
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=keep_days)).isoformat(timespec="seconds")
+    row = conn.execute(
+        "SELECT value FROM pipeline_state WHERE key = 'silver_last_bronze_id'"
+    ).fetchone()
+    processed_up_to = int(row[0]) if row else 0
+
+    with conn:
+        deleted = conn.execute(
+            "DELETE FROM bronze_jobs WHERE fetched_at < ? AND id <= ?",
+            (cutoff, processed_up_to),
+        ).rowcount
+
+    if deleted:
+        conn.execute("VACUUM")  # actually shrink the file; DELETE alone leaves empty space
+    return deleted
 
 
 if __name__ == "__main__":

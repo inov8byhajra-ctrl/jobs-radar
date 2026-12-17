@@ -12,7 +12,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from db.database import get_connection, init_db, save_bronze_jobs
+from config import BRONZE_RETENTION_DAYS
+from db.database import get_connection, init_db, prune_bronze, save_bronze_jobs
 from deliver.email_digest import DeliveryError, send_top_jobs
 from enrich.llm_extract import get_provider
 from enrich.load_gold import load_gold
@@ -116,6 +117,9 @@ def main() -> int:
         log_summary(bronze_report, silver_stats)
         run_gold(conn)
         run_delivery(conn)
+        deleted = prune_bronze(conn, BRONZE_RETENTION_DAYS)
+        logger.info("retention: deleted %d bronze rows older than %d days",
+                    deleted, BRONZE_RETENTION_DAYS)
     finally:
         conn.close()
 

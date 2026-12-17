@@ -1,0 +1,81 @@
+# Runs the Jobs Radar pipeline every morning on GitHub's servers.
+#
+# State between runs: the SQLite database is kept, gzipped, as the only file on a
+# separate branch called "data". Each run downloads it, runs the pipeline, and
+# force-pushes the new database as a single commit, so the repo never grows.
+
+name: daily-jobs-radar
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # 03:17 UTC = 08:17 Pakistan time, every day
+  workflow_dispatch:        # adds a "Run workflow" button for manual runs
+
+permissions:
+  contents: write           # needed to push the database to the data branch
+
+concurrency:
+  group: jobs-radar         # never run two copies at once (they would fight over the DB)
+  cancel-in-progress: false
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20     # hard stop, in case something hangs
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install libraries
+        run: pip install -r requirements.txt
+
+      - name: Restore database from the data branch
+        run: |
+          if git fetch --depth=1 origin data; then
+            git show origin/data:jobs_radar.db.gz | gunzip > jobs_radar.db
+            echo "Restored database: $(du -h jobs_radar.db | cut -f1)"
+          else
+            echo "No data branch yet: this is the first run, starting with an empty database."
+          fi
+
+      - name: Run the pipeline
+        env:
+          LLM_PROVIDER: groq
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          EMAIL_ADDRESS: ${{ secrets.EMAIL_ADDRESS }}
+          EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+        run: python main.py
+
+      - name: Save database to the data branch
+        if: always()        # save even if the run failed: sent_at must not be lost
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f jobs_radar.db ]; then echo "No database to save."; exit 0; fi
+          mkdir -p /tmp/data
+          gzip -c jobs_radar.db > /tmp/data/jobs_radar.db.gz
+          cd /tmp/data
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jobs_radar.db.gz
+          git commit -q -m "data: database after run on $(date -u +%F)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" data
+          echo "Saved database: $(du -h jobs_radar.db.gz | cut -f1) (gzipped)"
+
+      - name: Keep the run log
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: pipeline-log
+          path: logs/pipeline.log
+          retention-days: 14
+          if-no-files-found: ignore
