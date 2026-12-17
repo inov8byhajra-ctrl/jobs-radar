@@ -1,10 +1,11 @@
-"""Run the pipeline: sources -> Bronze -> Silver -> Gold (LLM + score).
+"""Run the pipeline: sources -> Bronze -> Silver -> Gold (LLM + score) -> email.
 
 One failing source is logged and skipped; the others still run.
 Exit code 1 only when every source failed, so a scheduler can flag the run.
 """
 
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from db.database import get_connection, init_db, save_bronze_jobs
+from deliver.email_digest import DeliveryError, send_top_jobs
 from enrich.llm_extract import get_provider
 from enrich.load_gold import load_gold
 from ingest.arbeitnow import fetch_arbeitnow_jobs
@@ -89,6 +91,17 @@ def run_gold(conn) -> None:
     logger.info("gold: %s", dict(stats))
 
 
+def run_delivery(conn) -> None:
+    if not (os.getenv("EMAIL_ADDRESS") and os.getenv("EMAIL_APP_PASSWORD")):
+        logger.warning("deliver: EMAIL_ADDRESS / EMAIL_APP_PASSWORD not set, skipping")
+        return
+    try:
+        send_top_jobs(conn)
+    except DeliveryError as error:
+        # Jobs stay unsent, so they are tried again on the next run.
+        logger.error("deliver: email failed: %s", error)
+
+
 def main() -> int:
     load_dotenv()  # read .env into environment variables
     setup_logging()
@@ -102,6 +115,7 @@ def main() -> int:
         silver_stats = load_silver(conn)
         log_summary(bronze_report, silver_stats)
         run_gold(conn)
+        run_delivery(conn)
     finally:
         conn.close()
 

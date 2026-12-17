@@ -1,6 +1,6 @@
 # Remote Data Jobs Radar
 
-A daily data pipeline that collects remote data engineering jobs from free public APIs, cleans and deduplicates them, enriches them with an LLM, scores them against my skills, and sends the top matches to Telegram.
+A daily data pipeline that collects remote data engineering jobs from free public APIs, cleans and deduplicates them, enriches them with an LLM, scores them against my skills, and emails me the top matches.
 
 Built as a learning + portfolio project. **Learning the code is as important as finishing it.**
 
@@ -34,7 +34,7 @@ Every morning, automatically:
 3. Remove duplicates across boards
 4. Use an LLM to extract skills, seniority and location eligibility
 5. Score each job against my skills (0–100)
-6. Send the top 5 to my Telegram
+6. Email the top 5 to me
 
 ---
 
@@ -53,7 +53,7 @@ Every morning, automatically:
  LLM Enrich + Score ──────►  GOLD    (skills, seniority, eligibility, match score)
         │
         ▼
- Telegram daily alert  (+ weekly skills-trend report in v2)
+ Daily email digest  (+ weekly skills-trend report in v2)
 
  Scheduler: GitHub Actions cron (daily)
 ```
@@ -77,7 +77,7 @@ Rules: respect rate limits, add timeouts, always store and show the original job
 - **Python 3.11+** — `requests`, `pandas`, `pydantic`, `python-dotenv`
 - **Storage** — SQLite (v1), free Postgres e.g. Supabase/Neon (v2)
 - **LLM** — Groq free tier (default) or OpenRouter free models, switched with `LLM_PROVIDER` in `.env` — keep LLM calls to filtered top jobs only
-- **Delivery** — Telegram Bot API
+- **Delivery** — email via Gmail SMTP (Telegram is blocked in Pakistan)
 - **Scheduler** — GitHub Actions cron
 - **Tests** — `pytest`
 
@@ -100,7 +100,7 @@ jobs-radar/
 │   ├── llm_extract.py    # LLM -> structured JSON
 │   └── scoring.py        # match score vs my skills
 ├── deliver/
-│   └── telegram.py
+│   └── email_digest.py
 ├── db/
 │   ├── schema.sql
 │   └── database.py
@@ -163,9 +163,9 @@ jobs-radar/
 - **Learn:** LLMs inside pipelines, structured output, rate limits, cost control
 
 ### Milestone 5 — Delivery
-- [ ] Telegram bot sends top 5 unsent jobs (title, company, score, summary, link)
-- [ ] Mark them as sent
-- **Learn:** bots, webhooks vs polling, state tracking
+- [x] Daily email with the top 5 unsent jobs (title, company, score, summary, link)
+- [x] Mark them as sent
+- **Learn:** SMTP email, secrets for login, state tracking, at-least-once delivery
 
 ### Milestone 6 — Automation
 - [ ] GitHub Actions workflow runs daily (cron)
@@ -197,8 +197,9 @@ LLM_PROVIDER=groq        # groq or openrouter
 LLM_MODEL=               # optional; default per provider is in config.py
 GROQ_API_KEY=
 OPENROUTER_API_KEY=
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
+EMAIL_ADDRESS=
+EMAIL_APP_PASSWORD=     # Gmail App Password
+EMAIL_TO=               # optional
 ```
 
 ---
@@ -222,6 +223,6 @@ python main.py
 - [x] Milestone 2 — Transform
 - [x] Milestone 3 — Orchestration v1
 - [x] Milestone 4 — AI Enrichment
-- [ ] Milestone 5 — Delivery
+- [x] Milestone 5 — Delivery
 - [ ] Milestone 6 — Automation
 - [ ] Milestone 7 — Polish

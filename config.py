@@ -59,3 +59,9 @@ DEFAULT_LLM_PROVIDER = "groq"
 
 # Long descriptions cost more tokens; we only send the first part.
 MAX_DESCRIPTION_CHARS = 3000
+
+# ---- Delivery (email via Gmail) ----
+
+TOP_N_TO_SEND = 5          # jobs per daily email
+MIN_SCORE_TO_SEND = 30     # weaker matches are never sent
+SEND_EMPTY_DIGEST = True   # still send "no new matches" so I know the run happened
