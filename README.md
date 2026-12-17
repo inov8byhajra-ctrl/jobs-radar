@@ -1,5 +1,8 @@
 # Remote Data Jobs Radar
 
+[![daily-jobs-radar](https://github.com/inov8byhajra-ctrl/jobs-radar/actions/workflows/daily.yml/badge.svg)](https://github.com/inov8byhajra-ctrl/jobs-radar/actions/workflows/daily.yml)
+[![tests](https://github.com/inov8byhajra-ctrl/jobs-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/inov8byhajra-ctrl/jobs-radar/actions/workflows/tests.yml)
+
 A daily data pipeline that collects remote data engineering jobs from free public APIs, cleans and deduplicates them, enriches them with an LLM, scores them against my skills, and emails me the top matches.
 
 Built as a learning + portfolio project. **Learning the code is as important as finishing it.**
@@ -40,23 +43,24 @@ Every morning, automatically:
 
 ## 🏗️ Architecture (Medallion: Bronze → Silver → Gold)
 
+```mermaid
+flowchart TD
+    A[Remotive API] --> I
+    B[RemoteOK API] --> I
+    C[Arbeitnow API<br/>paginated] --> I
+    I[Ingestion<br/>timeouts, one source failing never stops the run] --> BR[(BRONZE<br/>raw JSON as received<br/>kept 3 days)]
+    BR --> T[Normalize with pydantic<br/>quality checks, keyword filter]
+    T --> D{dedup_key<br/>seen before?}
+    D -- no --> SI[(SILVER<br/>one schema, unique jobs)]
+    D -- yes --> X[skip: INSERT OR IGNORE]
+    SI --> P[Free prescore<br/>top 10 only]
+    P --> L[LLM via Groq<br/>JSON schema + pydantic,<br/>retry on 429]
+    L --> G[(GOLD<br/>skills, seniority, eligibility,<br/>0-100 match score)]
+    G --> E[Daily email<br/>top 5 unsent jobs]
+    E --> S[mark sent_at]
 ```
-[Remotive] [RemoteOK] [Arbeitnow]
-        │
-        ▼
-   Ingestion  ───────────►  BRONZE  (raw JSON, as received)
-        │
-        ▼
- Normalize + Clean + Dedup ►  SILVER  (one unified schema, unique jobs)
-        │
-        ▼
- LLM Enrich + Score ──────►  GOLD    (skills, seniority, eligibility, match score)
-        │
-        ▼
- Daily email digest  (+ weekly skills-trend report in v2)
 
- Scheduler: GitHub Actions cron (daily)
-```
+**Runs every day at 08:17 Pakistan time on GitHub Actions.** The runner forgets everything after each run, so the SQLite database is gzipped and kept as the single commit of a `data` branch: restored at the start of a run, force-pushed back at the end.
 
 ---
 
@@ -74,7 +78,7 @@ Rules: respect rate limits, add timeouts, always store and show the original job
 
 ## 🧱 Tech stack (all free)
 
-- **Python 3.11+** — `requests`, `pandas`, `pydantic`, `python-dotenv`
+- **Python 3.11+** — `requests`, `pydantic`, `python-dotenv` (plus the standard library: `sqlite3`, `smtplib`, `logging`)
 - **Storage** — SQLite (v1), free Postgres e.g. Supabase/Neon (v2)
 - **LLM** — Groq free tier (default) or OpenRouter free models, switched with `LLM_PROVIDER` in `.env` — keep LLM calls to filtered top jobs only
 - **Delivery** — email via Gmail SMTP (Telegram is blocked in Pakistan)
@@ -87,29 +91,32 @@ Rules: respect rate limits, add timeouts, always store and show the original job
 
 ```
 jobs-radar/
-├── ingest/
+├── ingest/               # E: one file per API, each returns raw dicts or raises
 │   ├── remotive.py
 │   ├── remoteok.py
-│   └── arbeitnow.py
-├── transform/
-│   ├── normalize.py      # map each source -> unified schema
-│   ├── filters.py        # keep data-related jobs
-│   ├── dedupe.py         # cross-source duplicate removal
-│   └── quality.py        # data quality checks
-├── enrich/
-│   ├── llm_extract.py    # LLM -> structured JSON
-│   └── scoring.py        # match score vs my skills
+│   └── arbeitnow.py      # pagination + partial success
+├── transform/            # Bronze -> Silver
+│   ├── normalize.py      # map each source -> one pydantic Job
+│   ├── filters.py        # remote + data-related keywords
+│   ├── dedupe.py         # cross-source duplicate key
+│   ├── quality.py        # empty title, bad URL, future date
+│   └── load_silver.py    # watermark (incremental) + INSERT OR IGNORE (idempotent)
+├── enrich/               # Silver -> Gold
+│   ├── llm_extract.py    # Groq/OpenRouter, JSON schema, retry with backoff
+│   ├── scoring.py        # 0-100 match score in plain Python
+│   └── load_gold.py      # cost control: top N per run
 ├── deliver/
-│   └── email_digest.py
+│   └── email_digest.py   # Gmail SMTP, then mark sent_at
 ├── db/
-│   ├── schema.sql
-│   └── database.py
-├── tests/
-├── config.py             # my skills, keywords, settings
-├── main.py               # runs the full pipeline
-├── requirements.txt
-├── .env.example
-└── .github/workflows/daily.yml
+│   ├── schema.sql        # bronze_jobs, silver_jobs, gold_jobs, pipeline_state
+│   ├── database.py       # connect, save Bronze, retention
+│   └── inspect_*.py      # quick SQL peeks at each layer
+├── tests/                # pytest, no network needed
+├── config.py             # my skills, keywords, limits
+├── main.py               # orchestrator: logging, per-source isolation, exit code
+└── .github/workflows/
+    ├── daily.yml         # the scheduled pipeline
+    └── tests.yml         # runs pytest on every push
 ```
 
 ---
@@ -120,13 +127,15 @@ jobs-radar/
 `id, source, raw_json, fetched_at`
 
 **silver_jobs** — unified + deduped
-`job_id (PK), source, title, company, location, tags, salary_min, salary_max, posted_at, url, dedup_key (UNIQUE), first_seen_at`
+`job_id (PK), source, title, company, location, tags, salary_min, salary_max, posted_at, url, description, dedup_key (UNIQUE), first_seen_at`
 
 - `dedup_key = sha256(lower(company) + "|" + lower(title))`
 - Inserts use `INSERT OR IGNORE` → pipeline is **idempotent** (safe to rerun)
 
 **gold_jobs** — enriched
-`job_id (FK), skills, seniority, pakistan_eligible, summary, match_score, sent_at`
+`job_id (FK), skills, seniority, pakistan_eligible, summary, matched_skills, match_score, model, enriched_at, sent_at`
+
+**pipeline_state** — key/value; holds the Silver watermark (last Bronze id processed)
 
 ---
 
@@ -156,7 +165,7 @@ jobs-radar/
 - **Learn:** pipeline orchestration, logging, fault tolerance
 
 ### Milestone 4 — AI Enrichment (Gold)
-- [x] Send only top filtered jobs to OpenRouter free model
+- [x] Send only top filtered jobs to a free LLM (Groq by default, OpenRouter optional)
 - [x] Force structured JSON output and validate it with `pydantic`
 - [x] Retry with backoff on rate limits (429)
 - [x] Match score vs my skills
@@ -174,8 +183,9 @@ jobs-radar/
 - **Learn:** CI/CD, cron, stateful pipelines in stateless runners
 
 ### Milestone 7 — Polish
-- [ ] `pytest` tests for normalize, dedupe, scoring
-- [ ] Architecture diagram + screenshots in README
+- [x] `pytest` tests for normalize, dedupe, scoring (plus quality, filters, LLM parsing, idempotency, retention, sent-state)
+- [x] Architecture diagram in README
+- [ ] Screenshots in README (email digest + green Actions run)
 - **Learn:** testing data pipelines, documentation
 
 ---
@@ -212,7 +222,38 @@ source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env           # fill in keys
 python main.py
+python -m db.inspect_gold      # best matches so far
 ```
+
+## 🧪 Tests
+
+```bash
+python -m pytest -v
+```
+
+The tests need no internet and no keys: APIs, the LLM and Gmail are replaced with fakes, and the database is an in-memory SQLite. They cover normalization of all three sources, dedup, filters, quality checks, LLM answer parsing, the scoring rules, idempotent re-runs, Bronze retention and "never email a job twice".
+
+---
+
+## 📸 Screenshots
+
+<!-- Add your own: docs/email.png (the daily email) and docs/actions.png (a green run) -->
+| Daily email | Green GitHub Actions run |
+|---|---|
+| ![email](docs/email.png) | ![actions](docs/actions.png) |
+
+---
+
+## 📚 What I learned / known limitations
+
+- **LLMs are not deterministic.** The same job got `pakistan_eligible: yes` on my laptop and `no` in CI. Scoring is done in plain Python so it is at least repeatable; a v2 idea is to store the LLM's reason and add a rule-based check for words like "worldwide".
+- **The keyword filter is loose on purpose** (high recall). The LLM + score handle precision, and only the top 10 jobs per run reach the LLM to stay inside free limits.
+- **Raw Bronze data is kept only 3 days** so the database stays small enough to travel between CI runs (~2 MB gzipped). Long-term raw storage would need object storage or Postgres.
+- **A changed API must fail loudly.** Each source checks the response shape and raises, instead of quietly returning 0 jobs.
+
+## 🙏 Data credits
+
+Job data comes from the public APIs of [Remotive](https://remotive.com), [RemoteOK](https://remoteok.com) and [Arbeitnow](https://www.arbeitnow.com). Every job in the email links back to its original posting.
 
 ---
 
