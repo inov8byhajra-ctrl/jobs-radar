@@ -137,16 +137,16 @@ jobs-radar/
 - **Learn:** virtual environments, why secrets never go in git
 
 ### Milestone 1 — Ingestion (Bronze)
-- [ ] Fetch from Remotive with `requests` (timeout + error handling)
-- [ ] Add RemoteOK and Arbeitnow
-- [ ] Save raw JSON to `bronze_jobs`
+- [x] Fetch from Remotive with `requests` (timeout + error handling)
+- [x] Add RemoteOK and Arbeitnow
+- [x] Save raw JSON to `bronze_jobs`
 - **Learn:** REST APIs, JSON, HTTP status codes, why we keep raw data
 
 ### Milestone 2 — Transform (Silver)
-- [ ] Normalize each source into one `pydantic` model
-- [ ] Filter data-related jobs using keywords in `config.py`
-- [ ] Dedup with `dedup_key`, incremental insert
-- [ ] Data quality checks (empty title, bad URL, future date)
+- [x] Normalize each source into one `pydantic` model
+- [x] Filter data-related jobs using keywords in `config.py`
+- [x] Dedup with `dedup_key`, incremental insert
+- [x] Data quality checks (empty title, bad URL, future date)
 - **Learn:** schema normalization, deduplication, idempotency, incremental loads, data quality
 
 ### Milestone 3 — Orchestration v1
@@ -216,8 +216,8 @@ python main.py
 ## 📈 Progress
 
 - [x] Milestone 0 — Setup
-- [ ] Milestone 1 — Ingestion
-- [ ] Milestone 2 — Transform
+- [x] Milestone 1 — Ingestion
+- [x] Milestone 2 — Transform
 - [ ] Milestone 3 — Orchestration v1
 - [ ] Milestone 4 — AI Enrichment
 - [ ] Milestone 5 — Delivery
