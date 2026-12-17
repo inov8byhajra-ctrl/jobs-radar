@@ -1,0 +1,19 @@
+# Secrets - NEVER commit these
+.env
+
+# Virtual environment (har laptop apna khud banata hai)
+.venv/
+
+# Python cache files (auto-generated)
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local database (data hai, code nahi)
+*.db
+*.sqlite3
+
+# Editor / OS junk
+.vscode/
+.idea/
+Thumbs.db
