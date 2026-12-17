@@ -3,6 +3,9 @@
 # State between runs: the SQLite database is kept, gzipped, as the only file on a
 # separate branch called "data". Each run downloads it, runs the pipeline, and
 # force-pushes the new database as a single commit, so the repo never grows.
+#
+# Secrets needed (repo Settings > Secrets and variables > Actions):
+#   GROQ_API_KEY, EMAIL_ADDRESS, EMAIL_APP_PASSWORD, and optionally EMAIL_TO
 
 name: daily-jobs-radar
 
