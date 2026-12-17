@@ -1,4 +1,4 @@
-"""Run the pipeline: fetch every source into Bronze, then build Silver.
+"""Run the pipeline: sources -> Bronze -> Silver -> Gold (LLM + score).
 
 One failing source is logged and skipped; the others still run.
 Exit code 1 only when every source failed, so a scheduler can flag the run.
@@ -9,7 +9,11 @@ import sys
 import time
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from db.database import get_connection, init_db, save_bronze_jobs
+from enrich.llm_extract import get_provider
+from enrich.load_gold import load_gold
 from ingest.arbeitnow import fetch_arbeitnow_jobs
 from ingest.remoteok import fetch_remoteok_jobs
 from ingest.remotive import fetch_remotive_jobs
@@ -71,7 +75,22 @@ def log_summary(bronze_report: dict, silver_stats: dict) -> None:
                     silver.get("filtered_out", 0), silver.get("rejected", 0))
 
 
+def run_gold(conn) -> None:
+    try:
+        provider, settings, api_key, model = get_provider()
+    except ValueError as error:
+        logger.error("gold: %s, skipping LLM step", error)
+        return
+    if not api_key:
+        logger.warning("gold: %s not set in .env, skipping LLM step", settings["key_env"])
+        return
+    logger.info("gold: using %s, model %s", provider, model)
+    stats = load_gold(conn)
+    logger.info("gold: %s", dict(stats))
+
+
 def main() -> int:
+    load_dotenv()  # read .env into environment variables
     setup_logging()
     started = time.perf_counter()
     logger.info("run started")
@@ -81,10 +100,11 @@ def main() -> int:
         init_db(conn)
         bronze_report = run_bronze(conn)
         silver_stats = load_silver(conn)
+        log_summary(bronze_report, silver_stats)
+        run_gold(conn)
     finally:
         conn.close()
 
-    log_summary(bronze_report, silver_stats)
     seconds = time.perf_counter() - started
 
     failed = [name for name, r in bronze_report.items() if r["status"] == "FAILED"]

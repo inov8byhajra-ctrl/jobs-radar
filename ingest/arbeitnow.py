@@ -25,7 +25,11 @@ def _fetch_page(page: int) -> dict:
         timeout=TIMEOUT_SECONDS,
     )
     response.raise_for_status()
-    return response.json()
+
+    data = response.json()
+    if not isinstance(data, dict) or "data" not in data:
+        raise ValueError("Arbeitnow response has no 'data' key; did the API change?")
+    return data
 
 
 def fetch_arbeitnow_jobs() -> list[dict]:
@@ -39,7 +43,7 @@ def fetch_arbeitnow_jobs() -> list[dict]:
     for page in range(1, MAX_PAGES + 1):
         try:
             data = _fetch_page(page)
-        except requests.RequestException as error:
+        except (requests.RequestException, ValueError) as error:
             if page == 1:
                 raise
             logger.warning("page %d failed, keeping %d jobs from earlier pages: %s",

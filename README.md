@@ -76,7 +76,7 @@ Rules: respect rate limits, add timeouts, always store and show the original job
 
 - **Python 3.11+** — `requests`, `pandas`, `pydantic`, `python-dotenv`
 - **Storage** — SQLite (v1), free Postgres e.g. Supabase/Neon (v2)
-- **LLM** — OpenRouter `:free` models (≈50 requests/day on free tier) — keep LLM calls to filtered top jobs only
+- **LLM** — Groq free tier (default) or OpenRouter free models, switched with `LLM_PROVIDER` in `.env` — keep LLM calls to filtered top jobs only
 - **Delivery** — Telegram Bot API
 - **Scheduler** — GitHub Actions cron
 - **Tests** — `pytest`
@@ -156,10 +156,10 @@ jobs-radar/
 - **Learn:** pipeline orchestration, logging, fault tolerance
 
 ### Milestone 4 — AI Enrichment (Gold)
-- [ ] Send only top filtered jobs to OpenRouter free model
-- [ ] Force structured JSON output and validate it with `pydantic`
-- [ ] Retry with backoff on rate limits (429)
-- [ ] Match score vs my skills
+- [x] Send only top filtered jobs to OpenRouter free model
+- [x] Force structured JSON output and validate it with `pydantic`
+- [x] Retry with backoff on rate limits (429)
+- [x] Match score vs my skills
 - **Learn:** LLMs inside pipelines, structured output, rate limits, cost control
 
 ### Milestone 5 — Delivery
@@ -193,8 +193,10 @@ jobs-radar/
 ## 🔐 Environment variables (`.env.example`)
 
 ```
+LLM_PROVIDER=groq        # groq or openrouter
+LLM_MODEL=               # optional; default per provider is in config.py
+GROQ_API_KEY=
 OPENROUTER_API_KEY=
-OPENROUTER_MODEL=        # a model id ending in :free
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 ```
@@ -219,7 +221,7 @@ python main.py
 - [x] Milestone 1 — Ingestion
 - [x] Milestone 2 — Transform
 - [x] Milestone 3 — Orchestration v1
-- [ ] Milestone 4 — AI Enrichment
+- [x] Milestone 4 — AI Enrichment
 - [ ] Milestone 5 — Delivery
 - [ ] Milestone 6 — Automation
 - [ ] Milestone 7 — Polish

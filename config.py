@@ -20,3 +20,42 @@ DATA_KEYWORDS = [
 # A posted date this far in the future is treated as bad data.
 # (A little slack covers time-zone differences between sources.)
 MAX_FUTURE_DAYS = 1
+
+# ---- Gold / LLM settings ----
+
+# My skills, lower case. Edit this list as you learn new things.
+MY_SKILLS = [
+    "python",
+    "sql",
+    "postgresql",
+    "etl",
+    "pandas",
+    "fastapi",
+    "git",
+    "data analysis",
+    "data modeling",
+    "excel",
+]
+
+# Free tiers are small (OpenRouter ~50 requests/day, Groq ~100/day per model),
+# so each run sends at most this many jobs to the LLM.
+MAX_LLM_CALLS_PER_RUN = 10
+
+# Both providers speak the same OpenAI-style chat API, so only these differ.
+# Pick one with LLM_PROVIDER in .env; LLM_MODEL in .env overrides the default model.
+LLM_PROVIDERS = {
+    "groq": {
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "key_env": "GROQ_API_KEY",
+        "default_model": "openai/gpt-oss-20b",
+    },
+    "openrouter": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "key_env": "OPENROUTER_API_KEY",
+        "default_model": "openrouter/free",
+    },
+}
+DEFAULT_LLM_PROVIDER = "groq"
+
+# Long descriptions cost more tokens; we only send the first part.
+MAX_DESCRIPTION_CHARS = 3000

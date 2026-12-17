@@ -23,7 +23,12 @@ def fetch_remotive_jobs(search: str = "data") -> list[dict]:
         timeout=TIMEOUT_SECONDS,
     )
     response.raise_for_status()  # 4xx / 5xx status -> raises HTTPError
-    return response.json().get("jobs", [])
+
+    data = response.json()
+    if not isinstance(data, dict) or "jobs" not in data:
+        # A changed API must fail loudly, not quietly look like "0 jobs today".
+        raise ValueError("Remotive response has no 'jobs' key; did the API change?")
+    return data["jobs"]
 
 
 if __name__ == "__main__":

@@ -11,19 +11,16 @@ HEADERS = {"User-Agent": "jobs-radar/0.1 (learning project)"}
 
 
 def fetch_remoteok_jobs() -> list[dict]:
-    """Return the raw job dicts from RemoteOK, or an empty list if the call fails."""
-    try:
-        response = requests.get(REMOTEOK_URL, headers=HEADERS, timeout=TIMEOUT_SECONDS)
-        response.raise_for_status()
-    except requests.RequestException as error:
-        print(f"[remoteok] request failed: {error}")
-        return []
+    """Return the raw job dicts from RemoteOK. Raises if the call fails."""
+    response = requests.get(REMOTEOK_URL, headers=HEADERS, timeout=TIMEOUT_SECONDS)
+    response.raise_for_status()
 
     data = response.json()
+    if not isinstance(data, list):
+        raise ValueError(f"expected a list from RemoteOK, got {type(data).__name__}")
 
-    # RemoteOK returns a list. Item 0 is a legal/metadata notice, not a job.
-    jobs = data[1:]
-    return jobs
+    # Item 0 is a legal/metadata notice, not a job.
+    return data[1:]
 
 
 if __name__ == "__main__":

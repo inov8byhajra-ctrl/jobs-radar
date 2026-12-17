@@ -25,6 +25,20 @@ CREATE TABLE IF NOT EXISTS silver_jobs (
     first_seen_at  TEXT NOT NULL
 );
 
+-- GOLD: what the LLM extracted about each Silver job, plus my match score.
+CREATE TABLE IF NOT EXISTS gold_jobs (
+    job_id             TEXT PRIMARY KEY REFERENCES silver_jobs(job_id),
+    skills             TEXT NOT NULL,   -- JSON list from the LLM
+    seniority          TEXT NOT NULL,   -- intern / junior / mid / senior / lead / unknown
+    pakistan_eligible  TEXT NOT NULL,   -- yes / no / unknown
+    summary            TEXT NOT NULL,
+    matched_skills     TEXT NOT NULL,   -- JSON list: my skills found in this job
+    match_score        INTEGER NOT NULL,-- 0..100, computed in Python (not by the LLM)
+    model              TEXT NOT NULL,   -- which LLM answered
+    enriched_at        TEXT NOT NULL,
+    sent_at            TEXT             -- filled by Milestone 5 (Telegram)
+);
+
 -- Small key/value table that remembers where the last run stopped.
 CREATE TABLE IF NOT EXISTS pipeline_state (
     key    TEXT PRIMARY KEY,
