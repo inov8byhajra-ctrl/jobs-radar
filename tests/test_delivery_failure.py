@@ -51,3 +51,45 @@ def test_closed_connection_error_mentions_app_password(monkeypatch):
     message = email_digest.build_email([], "me@example.com", "me@example.com")
     with pytest.raises(DeliveryError, match="App Password"):
         email_digest.send_email(message)
+
+
+class FakeGmail(smtplib.SMTP):
+    """Rejects the first login, then hangs up, like the real Gmail."""
+
+    def __init__(self, *args, **kwargs):
+        self.commands = []
+        self.esmtp_features = {"auth": "PLAIN LOGIN"}
+
+    def ehlo(self, name=""):
+        return 250, b"ok"
+
+    def docmd(self, cmd, args=""):
+        self.commands.append(cmd)
+        if len(self.commands) > 1:
+            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+        return 535, b"5.7.8 Username and Password not accepted https://google.test/?me"
+
+    def close(self):
+        pass
+
+    def __exit__(self, *args):
+        pass
+
+
+def test_gmail_answer_is_shown_but_never_the_password(monkeypatch):
+    monkeypatch.setattr(email_digest.smtplib, "SMTP_SSL", FakeGmail)
+    monkeypatch.setenv("EMAIL_ADDRESS", "me@example.com")
+    monkeypatch.setenv("EMAIL_APP_PASSWORD", "my normal password1")
+    message = email_digest.build_email([], "me@example.com", "me@example.com")
+
+    with pytest.raises(DeliveryError) as caught:
+        email_digest.send_email(message)
+
+    text = str(caught.value)
+    assert "535 5.7.8 Username and Password not accepted" in text
+    assert "does NOT look like an App Password" in text
+    assert "password1" not in text and "google.test" not in text
+
+
+def test_app_password_shape_is_recognised():
+    assert "16 letters" in email_digest.password_hint("abcdefghijklmnop")

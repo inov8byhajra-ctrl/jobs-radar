@@ -4,6 +4,7 @@ import html
 import json
 import logging
 import os
+import re
 import smtplib
 import sqlite3
 from datetime import datetime, timezone
@@ -95,16 +96,46 @@ def build_email(rows: list[tuple], sender: str, to: str) -> EmailMessage:
     return message
 
 
+def login(server: smtplib.SMTP, sender: str, password: str) -> None:
+    """Log in with one method only (PLAIN), so Gmail's real answer is kept.
+
+    server.login() tries a second method after a rejection. Gmail then hangs up,
+    and "Connection unexpectedly closed" hides the actual reason.
+    """
+    server.ehlo()
+    server.user, server.password = sender, password
+    server.auth("PLAIN", server.auth_plain)
+
+
+def describe_rejection(error: smtplib.SMTPAuthenticationError) -> str:
+    """Gmail's answer without links (they can carry account details)."""
+    answer = error.smtp_error
+    if isinstance(answer, bytes):
+        answer = answer.decode("utf-8", "replace")
+    answer = re.sub(r"<?https?://\S+", "[link]", answer)
+    return f"{error.smtp_code} {' '.join(answer.split())}"
+
+
+def password_hint(password: str) -> str:
+    """Say if the password has the wrong shape, never what it contains."""
+    if re.fullmatch(r"[a-z]{16}", password):
+        return "it has the App Password shape (16 letters)"
+    return "it does NOT look like an App Password (16 lowercase letters, nothing else)"
+
+
 def send_email(message: EmailMessage) -> None:
-    sender = os.getenv("EMAIL_ADDRESS", "")
-    password = os.getenv("EMAIL_APP_PASSWORD", "")
+    sender = os.getenv("EMAIL_ADDRESS", "").strip()
+    # Google shows the App Password in groups of 4; the spaces are not part of it.
+    password = "".join(os.getenv("EMAIL_APP_PASSWORD", "").split())
     try:
         with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=TIMEOUT_SECONDS) as server:
-            server.login(sender, password)
+            login(server, sender, password)
             server.send_message(message)
-    except smtplib.SMTPAuthenticationError:
+    except smtplib.SMTPAuthenticationError as error:
         raise DeliveryError("Gmail rejected the login: check EMAIL_ADDRESS and "
-                            "EMAIL_APP_PASSWORD (an App Password, not your normal one)") from None
+                            "EMAIL_APP_PASSWORD (an App Password, not your normal one). "
+                            f"About the password: {password_hint(password)}. "
+                            f"Gmail said: {describe_rejection(error)}") from None
     except smtplib.SMTPServerDisconnected as error:
         # Gmail can hang up on a bad login instead of answering "wrong password".
         raise DeliveryError(f"Gmail closed the connection ({error}). If this repeats, "
