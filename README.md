@@ -185,7 +185,7 @@ jobs-radar/
 ### Milestone 7 — Polish
 - [x] `pytest` tests for normalize, dedupe, scoring (plus quality, filters, LLM parsing, idempotency, retention, sent-state)
 - [x] Architecture diagram in README
-- [ ] Screenshots in README (email digest + green Actions run)
+- [x] Screenshots in README (email digest + green Actions run)
 - **Learn:** testing data pipelines, documentation
 
 ---
@@ -237,7 +237,6 @@ The tests need no internet and no keys: APIs, the LLM and Gmail are replaced wit
 
 ## 📸 Screenshots
 
-<!-- Add your own: docs/email.png (the daily email) and docs/actions.png (a green run) -->
 | Daily email | Green GitHub Actions run |
 |---|---|
 | ![email](docs/email.png) | ![actions](docs/actions.png) |
@@ -266,4 +265,4 @@ Job data comes from the public APIs of [Remotive](https://remotive.com), [Remote
 - [x] Milestone 4 — AI Enrichment
 - [x] Milestone 5 — Delivery
 - [x] Milestone 6 — Automation
-- [ ] Milestone 7 — Polish
+- [x] Milestone 7 — Polish
