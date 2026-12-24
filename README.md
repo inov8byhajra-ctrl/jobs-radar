@@ -31,7 +31,7 @@ Remote jobs are spread across many boards, many are duplicates, and it is hard t
 
 ## ✅ Goal
 
-Every morning, automatically:
+Every day, automatically:
 1. Fetch new remote jobs from free APIs
 2. Keep only data-related roles (Python, SQL, ETL, data engineering)
 3. Remove duplicates across boards
@@ -60,7 +60,7 @@ flowchart TD
     E --> S[mark sent_at]
 ```
 
-**Runs every day at 08:17 Pakistan time on GitHub Actions.** The runner forgets everything after each run, so the SQLite database is gzipped and kept as the single commit of a `data` branch: restored at the start of a run, force-pushed back at the end.
+**Runs once a day on GitHub Actions.** The cron is set for 08:17 Pakistan time, but GitHub starts scheduled runs late when it is busy: in the first week they started between 14:20 and 15:50. The runner forgets everything after each run, so the SQLite database is gzipped and kept as the single commit of a `data` branch: restored at the start of a run, force-pushed back at the end.
 
 ---
 
@@ -111,6 +111,7 @@ jobs-radar/
 │   ├── schema.sql        # bronze_jobs, silver_jobs, gold_jobs, pipeline_state
 │   ├── database.py       # connect, save Bronze, retention
 │   └── inspect_*.py      # quick SQL peeks at each layer
+├── docs/                 # README screenshots
 ├── tests/                # pytest, no network needed
 ├── config.py             # my skills, keywords, limits
 ├── main.py               # orchestrator: logging, per-source isolation, exit code
@@ -231,7 +232,7 @@ python -m db.inspect_gold      # best matches so far
 python -m pytest -v
 ```
 
-The tests need no internet and no keys: APIs, the LLM and Gmail are replaced with fakes, and the database is an in-memory SQLite. They cover normalization of all three sources, dedup, filters, quality checks, LLM answer parsing, the scoring rules, idempotent re-runs, Bronze retention and "never email a job twice".
+The tests need no internet and no keys: APIs, the LLM and Gmail are replaced with fakes, and the database is an in-memory SQLite. They cover normalization of all three sources, dedup, filters, quality checks, LLM answer parsing, the scoring rules, idempotent re-runs, Bronze retention, "never email a job twice" and "a failed email fails the run".
 
 ---
 
@@ -247,8 +248,10 @@ The tests need no internet and no keys: APIs, the LLM and Gmail are replaced wit
 
 - **LLMs are not deterministic.** The same job got `pakistan_eligible: yes` on my laptop and `no` in CI. Scoring is done in plain Python so it is at least repeatable; a v2 idea is to store the LLM's reason and add a rule-based check for words like "worldwide".
 - **The keyword filter is loose on purpose** (high recall). The LLM + score handle precision, and only the top 10 jobs per run reach the LLM to stay inside free limits.
-- **Raw Bronze data is kept only 3 days** so the database stays small enough to travel between CI runs (~2 MB gzipped). Long-term raw storage would need object storage or Postgres.
+- **Raw Bronze data is kept only 3 days** so the database stays small enough to travel between CI runs (~9 MB gzipped with one run per day). Long-term raw storage would need object storage or Postgres.
 - **A changed API must fail loudly.** Each source checks the response shape and raises, instead of quietly returning 0 jobs.
+- **A green run is not proof that it worked.** From 19 to 24 December 2026 no email arrived, yet every run was green. Changing my Google password had cancelled the Gmail App Password, and the pipeline only logged the error. Now a failed email makes the run exit with code 1, so GitHub marks it red. No jobs were lost, because `sent_at` is only filled after a successful send.
+- **Find the real error before fixing it.** The log said "Connection unexpectedly closed", which looks like a network problem. `smtplib` had retried the rejected login with a second method, and Gmail hung up. Logging in with one method showed the real answer: `535 Username and Password not accepted`.
 
 ## 🙏 Data credits
 
