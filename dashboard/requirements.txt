@@ -1,0 +1,3 @@
+# Only for the dashboard, so the daily pipeline stays light.
+streamlit==1.69.0
+requests==2.32.3
