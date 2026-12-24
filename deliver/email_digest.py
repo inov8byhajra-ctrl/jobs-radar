@@ -105,6 +105,11 @@ def send_email(message: EmailMessage) -> None:
     except smtplib.SMTPAuthenticationError:
         raise DeliveryError("Gmail rejected the login: check EMAIL_ADDRESS and "
                             "EMAIL_APP_PASSWORD (an App Password, not your normal one)") from None
+    except smtplib.SMTPServerDisconnected as error:
+        # Gmail can hang up on a bad login instead of answering "wrong password".
+        raise DeliveryError(f"Gmail closed the connection ({error}). If this repeats, "
+                            "create a new App Password: changing your Google password "
+                            "cancels the old ones") from None
     except (smtplib.SMTPException, OSError) as error:
         raise DeliveryError(f"could not send email: {error}") from None
 

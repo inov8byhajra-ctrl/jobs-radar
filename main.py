@@ -1,7 +1,8 @@
 """Run the pipeline: sources -> Bronze -> Silver -> Gold (LLM + score) -> email.
 
 One failing source is logged and skipped; the others still run.
-Exit code 1 only when every source failed, so a scheduler can flag the run.
+Exit code 1 when every source failed or the email could not be sent, so a
+scheduler can flag the run.
 """
 
 import logging
@@ -92,15 +93,18 @@ def run_gold(conn) -> None:
     logger.info("gold: %s", dict(stats))
 
 
-def run_delivery(conn) -> None:
+def run_delivery(conn) -> bool:
+    """Send the email. Returns False only when sending was tried and failed."""
     if not (os.getenv("EMAIL_ADDRESS") and os.getenv("EMAIL_APP_PASSWORD")):
         logger.warning("deliver: EMAIL_ADDRESS / EMAIL_APP_PASSWORD not set, skipping")
-        return
+        return True
     try:
         send_top_jobs(conn)
     except DeliveryError as error:
         # Jobs stay unsent, so they are tried again on the next run.
         logger.error("deliver: email failed: %s", error)
+        return False
+    return True
 
 
 def main() -> int:
@@ -116,7 +120,7 @@ def main() -> int:
         silver_stats = load_silver(conn)
         log_summary(bronze_report, silver_stats)
         run_gold(conn)
-        run_delivery(conn)
+        email_ok = run_delivery(conn)
         deleted = prune_bronze(conn, BRONZE_RETENTION_DAYS)
         logger.info("retention: deleted %d bronze rows older than %d days",
                     deleted, BRONZE_RETENTION_DAYS)
@@ -133,6 +137,10 @@ def main() -> int:
         logger.warning("run finished in %.1fs with failed sources: %s", seconds, failed)
     else:
         logger.info("run finished in %.1fs, all sources ok", seconds)
+
+    if not email_ok:
+        logger.error("email was not sent, marking this run as failed")
+        return 1
     return 0
 
 
